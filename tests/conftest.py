@@ -87,6 +87,7 @@ class FakeVmrunProcess:
         self.base_snapshots = ["Snapshot 1"]  # the snapshots of the base VM
         self.clone_snapshots: list[str] = []  # which snapshot each clone was made from
         self.clone_fails_for: set[str] = set()  # snapshots that cannot be cloned
+        self.guest_commands: list = []  # (regex, handler(command text) -> (stdout, stderr, exit code))
         self.screen = b"\x89PNG\r\n\x1a\nfake-image"
 
     def _job(self, action: str, job_id: str) -> tuple[bytes, bytes, int]:
@@ -200,6 +201,9 @@ class FakeVmrunProcess:
             command_text = text[len(guest_run._WRAPPER):]
             self.ran.append((command_text, int(secs)))
             stdout, stderr, exit_code = self.next_result
+            handler = next((h for pattern, h in self.guest_commands if re.search(pattern, command_text)), None)
+            if handler is not None:
+                stdout, stderr, exit_code = handler(command_text)
             unpack = re.fullmatch(r"mkdir -p -- (.+) && tar -xf (\S+) -C (.+)\n", command_text)
             pack = re.fullmatch(r"tar --hard-dereference -cf (\S+) -C (.+) \.\n", command_text)
             job = re.match(r"(?:export \S+=\S+\n)*# sbx-job (start|check|stop) (job-[0-9a-f]{8})\n", command_text)

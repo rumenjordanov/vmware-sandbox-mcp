@@ -259,6 +259,36 @@ class SandboxManager:
             lambda names: {"checkpoints": names},
         )
 
+    @property
+    def audit_path(self) -> Path | None:
+        return self._audit.path
+
+    def analyze(
+        self,
+        command: str,
+        host_path: str | None = None,
+        network: str = "none",
+        timeout_seconds: int = 120,
+        image: str | None = None,
+        keep_sandbox: bool = False,
+    ) -> dict[str, Any]:
+        """Run something untrusted in a fresh sandbox and report what it did."""
+        from .analysis import run_analysis
+
+        return self._audited(
+            "analyze",
+            {
+                "command": command,
+                "host_path": host_path,
+                "network": network,
+                "timeout_seconds": timeout_seconds,
+                "image": image,
+                "keep_sandbox": keep_sandbox,
+            },
+            lambda: run_analysis(self, command, host_path, network, timeout_seconds, image, keep_sandbox),
+            lambda r: {"sandbox_id": r["sandbox_id"], "report_folder": r["report_folder"], "flags": r["summary"]},
+        )
+
     def click(self, sandbox_id: str, x: int, y: int, button: str = "left", double: bool = False) -> None:
         """Click on the sandbox's screen at a pixel position."""
         self._audited(

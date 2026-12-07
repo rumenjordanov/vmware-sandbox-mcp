@@ -88,12 +88,13 @@ def main() -> int:
     sandbox_id = None
     try:
         names = [t["name"] for t in client.request("tools/list")["tools"]]
-        check("server exposes exactly the 18 tools", sorted(names) == sorted([
+        check("server exposes exactly the 19 tools", sorted(names) == sorted([
             "sandbox_create", "sandbox_run", "sandbox_copy_in", "sandbox_copy_out",
             "sandbox_screenshot", "sandbox_destroy", "sandbox_list",
             "sandbox_start", "sandbox_check", "sandbox_stop",
             "sandbox_click", "sandbox_type", "sandbox_key",
             "sandbox_checkpoint", "sandbox_restore", "sandbox_scroll", "sandbox_drag", "sandbox_images",
+            "sandbox_analyze",
         ]), names)
 
         created = client.tool("sandbox_create")
@@ -214,6 +215,25 @@ def main() -> int:
         check("audit log records the refused path traversal",
               mine[7]["ok"] is False and mine[7]["host_path"] == "../e2e-escape.txt", mine[7])
         sandbox_id = None
+
+        sample = Path(__file__).resolve().parents[1] / "examples" / "suspicious-install.sh"
+        (transfer / "e2e-suspicious.sh").write_bytes(sample.read_bytes())
+        began = time.time()
+        analyzed = client.tool("sandbox_analyze", command="bash e2e-suspicious.sh", host_path="e2e-suspicious.sh",
+                               timeout_seconds=60)
+        report = analyzed.get("structuredContent") or {}
+        found = " / ".join(f["title"] for f in report.get("flags", []))
+        check(f"sandbox_analyze runs the sample and writes a report ({time.time() - began:.0f}s)",
+              not analyzed.get("isError") and (transfer / report.get("report_folder", "-") / "report.md").exists(), text(analyzed))
+        expected = ["Added a program that starts with the desktop", "Set up a scheduled task", "Added an SSH key",
+                    "Dropped programs in temporary or hidden places", "Opened a network port", "Left programs running"]
+        if report.get("tracing") == "strace":  # file reads and quick programs are only seen when traced
+            expected += ["Read decoy secret files", "Tried to become root"]
+        for flag in expected:
+            check(f"the report flags: {flag}", flag in found, found)
+        check("the analysis sandbox is destroyed",
+              all(s["sandbox_id"] != report.get("sandbox_id") for s in client.tool("sandbox_list")["structuredContent"]["result"])
+              and report.get("sandbox_id") is None, report.get("sandbox_id"))
 
         if os.environ.get("VMSANDBOX_IMAGES", "").strip():
             images = client.tool("sandbox_images")["structuredContent"]["result"]

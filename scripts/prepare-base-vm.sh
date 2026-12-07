@@ -123,7 +123,7 @@ run_logged() {
 # ---- step: packages ------------------------------------------------------------------------
 
 REQUIRED_PKGS=(open-vm-tools sudo)
-TOOL_PKGS=(curl wget git ca-certificates build-essential python3 python3-pip python3-venv unzip zip jq xz-utils procps iproute2 less)
+TOOL_PKGS=(curl wget git ca-certificates build-essential python3 python3-pip python3-venv unzip zip jq xz-utils procps iproute2 less strace)
 
 # shellcheck disable=SC2016  # ${Status} is dpkg's own format field, not a shell variable
 pkg_installed() { [ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" = "install ok installed" ]; }

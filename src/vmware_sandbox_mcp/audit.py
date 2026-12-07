@@ -32,6 +32,10 @@ class AuditLog:
         self._clock = clock
         self._lock = threading.Lock()
 
+    @property
+    def path(self) -> Path | None:
+        return self._path
+
     def _scrub(self, value: Any) -> Any:
         """Blank the secrets inside text values only, so numbers and structure are never touched."""
         if isinstance(value, str):

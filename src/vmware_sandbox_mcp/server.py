@@ -123,6 +123,48 @@ async def sandbox_images() -> list[dict[str, Any]]:
 
 
 @mcp.tool()
+async def sandbox_analyze(
+    command: str,
+    host_path: str | None = None,
+    network: Literal["none", "web"] = "none",
+    timeout_seconds: int = 120,
+    image: str | None = None,
+    keep_sandbox: bool = False,
+) -> dict[str, Any]:
+    """Find out what an untrusted script, program or package actually does, without the user running it.
+
+    Use this when the user asks whether something is safe to run, what an installer really
+    does, or what a downloaded tool, package or repository does when it runs. It creates a
+    fresh sandbox, records the system, runs `command` there as an account without sudo while
+    watching it, records the system again, destroys the sandbox, and reports: files created,
+    changed or deleted; every program started; every website contacted; anything set up to
+    run again later (scheduled tasks, services, login scripts, SSH keys); ports opened;
+    programs left running; and decoy secret files it read (fake SSH keys, cloud and browser
+    credentials planted as bait).
+
+    command: what to run, as bash, for example "bash install.sh" or "pip install ." or
+    "./tool --help". It runs in ~/sample when there is a sample, otherwise in the home folder.
+    host_path: optional file or folder in the user's transfer folder to put in the sandbox
+    first: a file is placed in ~/sample/ under its own name; a folder's contents become
+    ~/sample/.
+    network: "none" (default) shows what it does offline. "web" lets it reach public
+    websites through the filtering proxy, and every request it makes is recorded; use it when
+    the thing needs to download, or to see where it connects.
+    timeout_seconds: how long it may run, 10 to 1800 (default 120).
+    image: base image to use (see sandbox_images); it must have passwordless sudo.
+    keep_sandbox: true keeps the sandbox afterwards for more digging (sandbox_id is returned).
+
+    Takes a few minutes. Returns red flags (high, medium, info) with evidence, the full
+    report as Markdown, and where report.md and findings.json were saved in the transfer
+    folder. The report says what was seen in this one run, not that something is safe:
+    software can notice a sandbox or wait before it acts. Tell the user that.
+    """
+    return await _call(  # type: ignore[union-attr]
+        lambda: _manager.analyze(command, host_path, network, timeout_seconds, image, keep_sandbox)
+    )
+
+
+@mcp.tool()
 async def sandbox_run(sandbox_id: str, command: str, timeout_seconds: int = 60) -> dict[str, Any]:
     """Run a shell command inside a sandbox and return what it printed.
 

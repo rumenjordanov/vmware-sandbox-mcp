@@ -13,7 +13,7 @@ run anything in it, and throw it away. It runs on your own PC with VMware Workst
 [![host: Windows](https://img.shields.io/badge/host-Windows-0078D4.svg)](#requirements)
 [![Model Context Protocol](https://img.shields.io/badge/MCP-server-8A2BE2.svg)](https://modelcontextprotocol.io)
 
-[Quick start](#quick-start) · [Tools](#tools) · [Network modes](#network-modes) · [Security](#security) · [Setup guide](docs/setup.md)
+[Quick start](#quick-start) · [Behavior reports](#behavior-reports) · [Tools](#tools) · [Network modes](#network-modes) · [Security](#security) · [Setup guide](docs/setup.md)
 
 <img src="docs/images/desktop-typed.png" alt="A sandbox desktop where the agent opened a text editor and typed into it" width="720">
 
@@ -26,9 +26,10 @@ run anything in it, and throw it away. It runs on your own PC with VMware Workst
 You want an agent to run an install script from a forum, try an unknown package, or click through a desktop program. You do not want it doing that on your own machine.
 
 - **A full virtual machine, not a container.** Each sandbox is its own VM with its own kernel, created from a clean snapshot (about 25 seconds on the test machine) and deleted when the agent is done.
-- **The agent never sees VMware.** It gets 18 plain tools: create a computer, run a command, copy files, look at the screen, click, scroll, drag, type, save a checkpoint and roll back to it, destroy. This is deliberately not a general VMware management server.
+- **The agent never sees VMware.** It gets 19 plain tools: create a computer, run a command, copy files, look at the screen, click, scroll, drag, type, save a checkpoint and roll back to it, destroy, and one that runs something untrusted and reports what it did. This is deliberately not a general VMware management server.
 - **Your other VMs are off limits.** The server can only touch virtual machines it created itself. That is enforced in code and covered by tests, not left to the agent's good behaviour.
 - **Internet without your home network.** In `web` mode a sandbox can download from public websites but cannot reach your PC, your router or anything else on your network.
+- **Behavior reports in one call.** `sandbox_analyze` runs an install script or program in a fresh sandbox, watches it, and writes a report: files it changed, programs it started, ways it set itself up to start again, decoy secrets it read, every web request it made. See [Behavior reports](#behavior-reports).
 - **Everything is logged.** Every command, file copy, click and web request goes into an audit log the agent cannot read or change.
 - **Local.** No cloud account, no API key, no per-minute billing. It needs VMware Workstation and Python, nothing else.
 
@@ -40,13 +41,31 @@ You want an agent to run an install script from a forum, try an unknown package,
 
 > Open the text editor in a sandbox, type a short note, save it, and show me a screenshot.
 
-For the first one, the agent:
+For the first one, the agent calls `sandbox_analyze(command="bash install.sh", host_path="install.sh", network="web")`. That one call creates a sandbox, runs the script there as an account without sudo, records what it did, destroys the sandbox and writes the report into your transfer folder. The agent reads the report and explains it to you.
 
-1. calls `sandbox_create(network="web")` and gets a `sandbox_id` back;
-2. calls `sandbox_copy_in` to copy `install.sh` from your transfer folder into the sandbox;
-3. calls `sandbox_run` to execute it, then again to inspect new files, processes and services;
-4. calls `sandbox_copy_out` to save a report into your transfer folder;
-5. calls `sandbox_destroy`. Whatever the script did is gone.
+For the others it uses the building blocks: `sandbox_create`, `sandbox_run`, `sandbox_copy_in` and `sandbox_copy_out`, the screen tools, and `sandbox_destroy`.
+
+## Behavior reports
+
+`sandbox_analyze` answers *"what does this actually do?"* for an install script, a package or a program, before it goes near your real computer.
+
+1. A new sandbox is made, and the thing under test gets its own account **without sudo**, with fake secrets planted in its home (an SSH key, cloud and browser credentials). They contain nothing real.
+2. The whole system is recorded, then the command runs. Every program it starts is traced, and it is stopped at the time limit.
+3. The system is recorded again and compared. The web proxy on your PC adds every request the sandbox made; that part cannot be faked from inside.
+4. The sandbox is destroyed, and `report.md` and `findings.json` are written to `reports/` in your transfer folder.
+
+The report starts with red flags, most serious first, for example:
+
+```
+[HIGH]   Added a program that starts with the desktop   created /home/untrusted/.config/autostart/sut.desktop
+[HIGH]   Read decoy secret files                        /home/untrusted/.ssh/id_rsa
+[HIGH]   Dropped programs in temporary or hidden places
+[HIGH]   Opened a network port and waited for connections
+[MEDIUM] Tried to reach your local network or a private address (blocked)
+[MEDIUM] Tried to become root or another user           sudo -n true
+```
+
+It also covers new scheduled tasks, services, shell startup lines, SSH keys, changed system files, new users and kernel modules, programs still running at the end, and its output. Two harmless samples in [`examples/`](examples) show a good and a bad report. More, including what a report cannot tell you: [docs/analysis.md](docs/analysis.md).
 
 ## How it works
 
@@ -116,6 +135,7 @@ It verifies the settings, creates one test sandbox, runs a command in it and del
 |---|---|
 | `sandbox_create(network, memory_mb, cpus, image)` | New sandbox from a base image. `network` is `"none"` (default), `"web"` or `"nat"`. `memory_mb` and `cpus` are optional: smaller than the base VM by default, never larger than you allow. `image` picks one of the images you offer (default: the main one). Returns a `sandbox_id`. |
 | `sandbox_images()` | The base images a sandbox can start from, and what each contains. |
+| `sandbox_analyze(command, host_path, network, timeout_seconds, image, keep_sandbox)` | Runs something untrusted in a fresh sandbox and reports what it did: red flags, files, programs, network. `network` is `"none"` (default) or `"web"`. Writes `report.md` and `findings.json` to the transfer folder. |
 | `sandbox_run(sandbox_id, command, timeout_seconds)` | Runs a bash command. Returns stdout, stderr, exit code, and whether it timed out. |
 | `sandbox_start(sandbox_id, command)` | Starts a command that keeps running in the background (a server, a long build). Returns a `job_id` at once. |
 | `sandbox_check(sandbox_id, job_id)` | Whether a background command is running, exited or stopped, its exit code, and its output so far. |
