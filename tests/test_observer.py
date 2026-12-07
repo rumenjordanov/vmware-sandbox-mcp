@@ -118,7 +118,7 @@ def test_lists_have_a_limit(monkeypatch):
 TRACE = r'''100 10:00:00.000001 execve("/bin/bash", ["/bin/bash", "-c", "bash install.sh"], 0x7ffd /* 9 vars */) = 0
 100 10:00:00.100000 clone3({flags=CLONE_VM|CLONE_VFORK, exit_signal=SIGCHLD, stack=0x7f, stack_size=0x9000}, 88) = 101
 101 10:00:00.100100 execve("/usr/bin/curl", ["curl", "-s", "https://example.com"], 0x5 /* 9 vars */) = 0
-101 10:00:00.200000 connect(5, {sa_family=AF_INET, sin_port=htons(3128), sin_addr=inet_addr("192.168.221.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
+101 10:00:00.200000 connect(5, {sa_family=AF_INET, sin_port=htons(3128), sin_addr=inet_addr("192.168.50.1")}, 16) = -1 EINPROGRESS (Operation now in progress)
 100 10:00:00.300000 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7f) = 102
 102 10:00:00.300100 execve("/usr/local/sbin/cat", ["cat", "/home/untrusted/.ssh/id_rsa"], 0x5 /* 9 vars */) = -1 ENOENT (No such file or directory)
 102 10:00:00.300200 execve("/usr/bin/cat", ["cat", "/home/untrusted/.ssh/id_rsa"], 0x5 /* 9 vars */) = 0
@@ -161,7 +161,7 @@ def test_escaped_arguments_are_read_back(traced):
 
 def test_network_connections_are_found(traced):
     assert [(c["family"], c["address"], c["port"], c["result"]) for c in traced["connects"]] == [
-        ("AF_INET", "192.168.221.1", 3128, "in progress"),
+        ("AF_INET", "192.168.50.1", 3128, "in progress"),
         ("AF_INET6", "2606:4700::1111", 443, "ENETUNREACH"),
     ]
 

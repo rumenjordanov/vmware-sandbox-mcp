@@ -38,7 +38,7 @@ FINDINGS = {
         "still_running": [{"pid": 9, "cmd": "sleep 600"}],
     },
     "network_guest": [
-        {"pid": 2, "address": "192.168.221.1", "port": 3128, "result": "in progress"},
+        {"pid": 2, "address": "192.168.50.1", "port": 3128, "result": "in progress"},
         {"pid": 2, "address": "127.0.0.1", "port": 8765, "result": "connected"},
         {"pid": 2, "address": "192.168.1.1", "port": 80, "result": "ENETUNREACH"},
     ],
@@ -52,8 +52,8 @@ FINDINGS = {
 }
 
 WEB = [
-    {"time": "2026-12-07T10:00:01Z", "client": "192.168.221.130", "method": "CONNECT", "target": "example.com:443", "address": "93.184.215.14", "ok": True},
-    {"time": "2026-12-07T10:00:02Z", "client": "192.168.221.130", "method": "GET", "target": "http://192.168.1.1/", "ok": False,
+    {"time": "2026-12-07T10:00:01Z", "client": "192.168.50.130", "method": "CONNECT", "target": "example.com:443", "address": "93.184.215.14", "ok": True},
+    {"time": "2026-12-07T10:00:02Z", "client": "192.168.50.130", "method": "GET", "target": "http://192.168.1.1/", "ok": False,
      "error": "192.168.1.1 is not a public internet address"},
 ]
 
@@ -63,7 +63,7 @@ def titles(flags, severity=None):
 
 
 def test_the_bad_parts_become_high_flags():
-    flags = build_flags(FINDINGS, WEB, "web", ("192.168.221.1", 3128))
+    flags = build_flags(FINDINGS, WEB, "web", ("192.168.50.1", 3128))
     high = titles(flags, "high")
     assert "Starts itself when someone logs in" in high
     assert "Dropped programs in temporary or hidden places" in high
@@ -82,7 +82,7 @@ def test_the_bad_parts_become_high_flags():
 
 
 def test_the_proxy_and_loopback_are_not_direct_connections():
-    flags = build_flags(FINDINGS, [], "web", ("192.168.221.1", 3128))
+    flags = build_flags(FINDINGS, [], "web", ("192.168.50.1", 3128))
     direct = next(f for f in flags if f["title"].startswith("Tried to connect directly"))
     assert direct["evidence"] == ["192.168.1.1:80 (ENETUNREACH)"]
 
@@ -101,7 +101,7 @@ def test_local_addresses_and_sudos_own_reads_are_not_flagged():
         "sensitive_opens": [{"path": "/etc/sudoers", "decoy": False, "result": "opened", "pid": 5},
                             {"path": "/etc/shadow", "decoy": False, "result": "EACCES", "pid": 6}],
     }
-    flags = build_flags(findings, [], "web", ("192.168.221.1", 3128))
+    flags = build_flags(findings, [], "web", ("192.168.50.1", 3128))
     assert not any(t.startswith("Tried to connect directly") for t in titles(flags))
     other = next(f for f in flags if f["title"] == "Tried to read other sensitive files")
     assert other["evidence"] == ["/etc/shadow (EACCES)"]
@@ -123,7 +123,7 @@ def test_the_report_cannot_be_broken_by_what_the_sample_prints():
     evil = dict(FINDINGS, files=files, command=dict(FINDINGS["command"], stdout="~~~\n# fake heading\n", stderr="x"))
     meta = {"command": "bash `install`.sh | tee", "host_path": "a|b.sh", "network": "web", "image": "clean",
             "timeout_seconds": 60, "started": "2026-12-07 10:00:00", "sandbox_id": "sbx-1", "notes": ["n"]}
-    flags = build_flags(evil, WEB, "web", ("192.168.221.1", 3128))
+    flags = build_flags(evil, WEB, "web", ("192.168.50.1", 3128))
     text = render_markdown(meta, evil, flags, WEB)
     assert "# Behavior report" in text and "## Limits" in text
     assert "`bash 'install'.sh | tee`" in text                    # backticks cannot end the code span
@@ -134,16 +134,16 @@ def test_the_report_cannot_be_broken_by_what_the_sample_prints():
 def test_web_events_are_picked_by_address_and_time(tmp_path):
     log = tmp_path / "audit.jsonl"
     lines = [dict(e, event="web") for e in WEB] + [
-        {"time": "2026-12-07T10:00:01Z", "event": "web", "client": "192.168.221.200", "ok": True},
-        {"time": "2026-12-07T11:00:00Z", "event": "web", "client": "192.168.221.130", "ok": True},
-        {"time": "2026-12-07T10:00:01Z", "event": "run", "client": "192.168.221.130"},
+        {"time": "2026-12-07T10:00:01Z", "event": "web", "client": "192.168.50.200", "ok": True},
+        {"time": "2026-12-07T11:00:00Z", "event": "web", "client": "192.168.50.130", "ok": True},
+        {"time": "2026-12-07T10:00:01Z", "event": "run", "client": "192.168.50.130"},
     ]
     log.write_text("\n".join(json.dumps(l) for l in lines) + "\nnot json\n", encoding="utf-8")
     start = 1796637600.0  # 2026-12-07T10:00:00Z
-    found = web_events(log, "192.168.221.130", start, start + 10)
+    found = web_events(log, "192.168.50.130", start, start + 10)
     assert [e["target"] for e in found] == ["example.com:443", "http://192.168.1.1/"]
     assert web_events(log, None, start, start + 10) == []
-    assert web_events(tmp_path / "missing", "192.168.221.130", start, start + 10) == []
+    assert web_events(tmp_path / "missing", "192.168.50.130", start, start + 10) == []
 
 
 # ---- the whole run, against the fake VM --------------------------------------------------------
@@ -158,7 +158,7 @@ def guest(env):
         return b"sudo-ok\npython-ok\nstrace-ok\n", b"", 0
 
     def baseline(_):
-        return b'{"files": 10, "guest_ip": "192.168.221.130"}\n', b"", 0
+        return b'{"files": 10, "guest_ip": "192.168.50.130"}\n', b"", 0
 
     def run(text):
         seen["run"] = text
